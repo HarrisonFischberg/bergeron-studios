@@ -10,11 +10,14 @@ def require(condition, message):
     if not condition:
         raise SystemExit(message)
 
-def timeline(path, fps):
+def timeline(path, fps, *, allow_empty=False):
     require(fps > 0, "FPS must be positive")
     scenes, shots, cursor, last = {}, set(), 0, None
     with open(path, newline='') as source:
-        for row in csv.DictReader(source):
+        rows = csv.DictReader(source)
+        expected = "scene shot start_s duration_s action camera lens_mm lighting".split()
+        require(rows.fieldnames == expected, "Invalid shot list header")
+        for row in rows:
             require(None not in row and all(v and v.strip() for v in row.values()), f"Incomplete row {row}")
             scene, shot = row['scene'], row['shot']
             start, length = [Fraction(row[k])*fps for k in ('start_s','duration_s')]
@@ -25,6 +28,9 @@ def timeline(path, fps):
             cursor += int(length)
             scenes[scene] = (scenes.get(scene, (int(start),))[0], cursor)
             print(scene, shot, int(length), 'frames')
+    if not scenes and allow_empty:
+        print('Awaiting shot list')
+        return scenes, cursor
     require(scenes, 'Awaiting shot list')
     print(cursor, 'frames total', float(cursor/fps), 'seconds')
     return scenes, cursor
@@ -69,7 +75,7 @@ for name in ('check','replace'):
     sub.add_argument('--list',default=Path(__file__).with_name('shots.csv'))
     if name == 'check':
         sub.add_argument('--fps',type=Fraction,default=Fraction(24))
-        sub.set_defaults(run=lambda args: timeline(args.list,args.fps))
+        sub.set_defaults(run=lambda args: timeline(args.list, args.fps, allow_empty=True))
     else:
         for key in ('scene','original','correction','output'):
             sub.add_argument(key)
